@@ -43,6 +43,7 @@
         "ext-zip": "*"
     },
     "require-dev": {
+        "baer-software/larabeacon": "^3.6",
         "laravel/boost": "^2.4",
         "laravel/pint": "^1.1.1",
         "mockery/mockery": "^1.3.1",
