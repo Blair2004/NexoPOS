@@ -31,7 +31,7 @@ class CheckTaskSchedulingConfigurationJob implements ShouldQueue
      */
     public function handle()
     {
-        if ( env( 'QUEUE_CONNECTION' ) !== 'sync' ) {
+        if ( config( 'queue.default' ) !== 'sync' ) {
             /**
              * @var NotificationService
              */

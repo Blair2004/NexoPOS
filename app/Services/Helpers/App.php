@@ -120,7 +120,7 @@ trait App
             $parsedUrl = parse_url( $backUrl );
             $host = $parsedUrl['host'];
 
-            if ( filter_var( $backUrl, FILTER_VALIDATE_URL ) && $host === parse_url( env( 'APP_URL' ), PHP_URL_HOST ) ) {
+            if ( filter_var( $backUrl, FILTER_VALIDATE_URL ) && $host === parse_url( config( 'app.url' ), PHP_URL_HOST ) ) {
                 return urldecode( $backUrl );
             }
         }

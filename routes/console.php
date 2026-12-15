@@ -100,7 +100,7 @@ if ( Helper::installed() ) {
      */
     Schedule::job( new ClearModuleTempJob )->weekly();
 
-    if ( ! in_array( env( 'QUEUE_CONNECTION' ), [ 'sync' ] ) ) {
+    if ( ! in_array( config( 'queue.default' ), [ 'sync' ] ) ) {
         Schedule::job( new DeleteExpiredOptionsJob )->daily()->withoutOverlapping();
     }
 
