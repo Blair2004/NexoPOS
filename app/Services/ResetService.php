@@ -155,7 +155,7 @@ class ResetService
          * this will only apply clearing all tables
          * when we're not using sqlite.
          */
-        if ( env( 'DB_CONNECTION' ) !== 'sqlite' ) {
+        if ( config( 'database.default' ) !== 'sqlite' ) {
             $tables = DB::select( 'SHOW TABLES' );
 
             foreach ( $tables as $table ) {

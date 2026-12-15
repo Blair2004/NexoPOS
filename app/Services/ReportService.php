@@ -567,7 +567,7 @@ class ReportService
                     $orderProductTable . '.name as name',
                     DB::raw( 'SUM( quantity ) as quantity' ),
                     DB::raw( 'SUM( total_price ) as total_price' ),
-                    DB::raw( 'SUM( ' . env( 'DB_PREFIX' ) . $orderProductTable . '.tax_value ) as tax_value' ),
+                    DB::raw( 'SUM( ' . DB::getTablePrefix() . $orderProductTable . '.tax_value ) as tax_value' ),
                 ] )
                 ->groupBy(
                     $orderProductTable . '.unit_name',
