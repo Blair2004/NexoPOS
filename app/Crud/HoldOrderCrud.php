@@ -8,6 +8,7 @@ use App\Services\CrudEntry;
 use App\Services\CrudService;
 use App\Services\OrderAccessService;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Http\Request;
 use TorMorten\Eventy\Facades\Events as Hook;
 
@@ -108,6 +109,8 @@ class HoldOrderCrud extends CrudService
 
     protected $bulkActions = [];
 
+    protected string $paymentStatus = Order::PAYMENT_HOLD;
+
     /**
      * Define Constructor
      */
@@ -120,10 +123,13 @@ class HoldOrderCrud extends CrudService
 
     public function hook( $query ): void
     {
-        app( OrderAccessService::class )->scopeAccessible( $query, auth()->user() );
-
         $query->orderBy( 'created_at', 'desc' );
-        $query->where( 'payment_status', 'hold' );
+    }
+
+    protected function scopeEntries( Builder $query ): void
+    {
+        app( OrderAccessService::class )->scopeAccessible( $query, auth()->user() );
+        $query->where( ( new Order )->qualifyColumn( 'payment_status' ), $this->paymentStatus );
     }
 
     public function findEntry( int|string $id ): ?Model
@@ -131,7 +137,7 @@ class HoldOrderCrud extends CrudService
         return Order::query()
             ->accessibleTo( auth()->user() )
             ->whereKey( $id )
-            ->where( 'payment_status', Order::PAYMENT_HOLD )
+            ->where( 'payment_status', $this->paymentStatus )
             ->first();
     }
 

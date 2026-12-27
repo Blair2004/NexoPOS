@@ -22,6 +22,7 @@
       <directory suffix="RefreshReportForPassDaysTest.php">./tests/Feature</directory>
       <directory suffix="RenderCrudFormTest.php">./tests/Feature</directory>
       <directory suffix="SaveSettingsTest.php">./tests/Feature</directory>
+      <directory suffix="CashierOrderIsolationTest.php">./tests/Feature</directory>
       <directory suffix="CrudEditEntitiesTest.php">./tests/Feature</directory>
       <directory suffix="AuthenticationTest.php">./tests/Feature</directory>
     </testsuite>

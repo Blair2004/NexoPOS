@@ -7,10 +7,13 @@ use App\Casts\DateCast;
 use App\Casts\DiscountTypeCast;
 use App\Classes\CrudTable;
 use App\Exceptions\NotAllowedException;
+use App\Models\Order;
 use App\Models\OrderCoupon;
 use App\Models\User;
 use App\Services\CrudEntry;
 use App\Services\CrudService;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Http\Request;
 use TorMorten\Eventy\Facades\Events as Hook;
 
@@ -159,6 +162,19 @@ class CouponOrderHistoryCrud extends CrudService
     public function __construct()
     {
         parent::__construct();
+    }
+
+    protected function scopeEntries( Builder $query ): void
+    {
+        $query->whereIn( ( new OrderCoupon )->qualifyColumn( 'order_id' ), Order::query()->accessibleTo( auth()->user() )->select( 'id' ) );
+    }
+
+    public function findEntry( int|string $id ): ?Model
+    {
+        return OrderCoupon::query()
+            ->whereIn( 'order_id', Order::query()->accessibleTo( auth()->user() )->select( 'id' ) )
+            ->whereKey( $id )
+            ->first();
     }
 
     public function hook( $query ): void

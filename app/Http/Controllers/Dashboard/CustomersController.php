@@ -152,6 +152,7 @@ class CustomersController extends DashboardController
     {
         return $this->customerService->get( $id )
             ->orders()
+            ->accessibleTo( request()->user() )
             ->orderBy( 'created_at', 'desc' )
             ->get()
             ->map( function ( Order $order ) {

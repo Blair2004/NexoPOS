@@ -24,9 +24,5 @@ class PartiallyPaidOrderCrud extends HoldOrderCrud
         parent::__construct();
     }
 
-    public function hook( $query ): void
-    {
-        $query->orderBy( 'created_at', 'desc' );
-        $query->where( 'payment_status', Order::PAYMENT_PARTIALLY );
-    }
+    protected string $paymentStatus = Order::PAYMENT_PARTIALLY;
 }

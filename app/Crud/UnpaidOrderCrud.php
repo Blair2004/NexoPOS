@@ -24,9 +24,5 @@ class UnpaidOrderCrud extends HoldOrderCrud
         parent::__construct();
     }
 
-    public function hook( $query ): void
-    {
-        $query->orderBy( 'created_at', 'desc' );
-        $query->where( 'payment_status', Order::PAYMENT_UNPAID );
-    }
+    protected string $paymentStatus = Order::PAYMENT_UNPAID;
 }

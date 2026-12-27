@@ -1039,6 +1039,11 @@ class CrudService
         }
 
         /**
+         * Mandatory entry constraints must also apply when a sort is requested.
+         */
+        $this->scopeEntries( $query );
+
+        /**
          * This section will explicitly add support to CrudScope.
          */
         $attributes = $this->reflection->getAttributes( CrudScope::class );
@@ -1284,6 +1289,11 @@ class CrudService
     }
 
     public function hook( $query ): void
+    {
+        //
+    }
+
+    protected function scopeEntries( Builder $query ): void
     {
         //
     }

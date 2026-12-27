@@ -14,8 +14,10 @@ use App\Exceptions\NotFoundException;
 use App\Http\Controllers\DashboardController;
 use App\Http\Requests\CrudPostRequest;
 use App\Http\Requests\CrudPutRequest;
+use App\Models\Order;
 use App\Services\CrudService;
 use Exception;
+use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -470,7 +472,14 @@ class CrudController extends DashboardController
 
                 foreach ( $relationExploded as $relation ) {
                     if ( method_exists( $model, $relation ) ) {
-                        $entry->$relation;
+                        if ( in_array( strtolower( $relation ), [ 'order', 'orders' ], true ) &&
+                            ( $orderRelation = $entry->$relation() ) instanceof Relation &&
+                            $orderRelation->getRelated() instanceof Order ) {
+                            $orderRelation->getQuery()->accessibleTo( $request->user() );
+                            $entry->setRelation( $relation, $orderRelation->getResults() );
+                        } else {
+                            $entry->$relation;
+                        }
                     }
                 }
             }
