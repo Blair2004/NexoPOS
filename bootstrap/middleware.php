@@ -5,6 +5,7 @@ use App\Http\Middleware\CheckApplicationHealthMiddleware;
 use App\Http\Middleware\CheckMigrationStatus;
 use App\Http\Middleware\ClearRequestCacheMiddleware;
 use App\Http\Middleware\EncryptCookies;
+use App\Http\Middleware\EnsureActiveUserSession;
 use App\Http\Middleware\InstalledStateMiddleware;
 use App\Http\Middleware\KillSessionIfNotInstalledMiddleware;
 use App\Http\Middleware\LoadLangMiddleware;
@@ -61,6 +62,7 @@ $middleware->group( 'web', [
     KillSessionIfNotInstalledMiddleware::class,
     AddQueuedCookiesToResponse::class,
     StartSession::class,
+    EnsureActiveUserSession::class,
     AuthenticateSession::class,
     ShareErrorsFromSession::class,
     VerifyCsrfToken::class,
@@ -72,6 +74,7 @@ $middleware->group( 'web', [
  */
 $middleware->group( 'api', [
     EnsureFrontendRequestsAreStateful::class,
+    EnsureActiveUserSession::class,
     LoadLangMiddleware::class,
     ThrottleMiddelware::class . ':80,1',
 ] );

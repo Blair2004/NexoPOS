@@ -26,7 +26,7 @@ return Application::configure( basePath: dirname( __DIR__ ) )
         include_once __DIR__ . '/modules-schedule.php';
     } )
     ->withMiddleware( function ( Middleware $middleware ) {
-        include_once __DIR__ . '/middleware.php';
+        require __DIR__ . '/middleware.php';
     } )
     ->withExceptions( function ( Exceptions $exceptions ) {
         include_once __DIR__ . '/exceptions.php';

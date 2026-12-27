@@ -13,22 +13,24 @@ use Illuminate\Database\Eloquent\Relations\HasManyThrough;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Str;
 use Laravel\Sanctum\HasApiTokens;
 
 /**
- * @property int    $id
- * @property string $username
- * @property bool   $active
- * @property int    $author_id
- * @property string $email
- * @property string $password
- * @property string $activation_token
- * @property string $activation_expiration
- * @property int    $total_sales_count
- * @property float  $total_sales
- * @property string $remember_token
- * @property string $created_at
- * @property string $updated_at
+ * @property int         $id
+ * @property string      $username
+ * @property bool        $active
+ * @property int         $author_id
+ * @property string      $email
+ * @property string      $password
+ * @property string      $activation_token
+ * @property string      $activation_expiration
+ * @property int         $total_sales_count
+ * @property float       $total_sales
+ * @property string|null $auth_session_version
+ * @property string      $remember_token
+ * @property string      $created_at
+ * @property string      $updated_at
  */
 class User extends Authenticatable
 {
@@ -55,6 +57,19 @@ class User extends Authenticatable
     public $options;
 
     public $user_id;
+
+    protected static function booted(): void
+    {
+        static::updating( function ( User $user ) {
+            if ( $user->isDirty( 'active' ) ) {
+                // Revoke credentials on both transitions, including legacy credentials
+                // issued before this fix to an account that is currently disabled.
+                $user->auth_session_version = Str::random( 40 );
+                $user->setRememberToken( Str::random( 60 ) );
+                $user->tokens()->delete();
+            }
+        } );
+    }
 
     public function setDependencies()
     {
@@ -89,7 +104,7 @@ class User extends Authenticatable
      * @var array
      */
     protected $hidden = [
-        'password', 'remember_token', 'activation_token', 'activation_expiration',
+        'password', 'remember_token', 'activation_token', 'activation_expiration', 'auth_session_version',
     ];
 
     public function __construct( $attributes = [] )
