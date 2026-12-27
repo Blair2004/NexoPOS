@@ -2,42 +2,38 @@
 
 namespace App\Http\Requests;
 
-use App\Services\CrudService;
 use App\Services\SettingsPage;
-use Exception;
 use Illuminate\Foundation\Http\FormRequest;
 use TorMorten\Eventy\Facades\Events;
 
 class FormsRequest extends FormRequest
 {
-    /**
-     * Determine if the user is authorized to make this request.
-     *
-     * @return bool
-     */
-    public function authorize()
+    private ?SettingsPage $formInstance = null;
+
+    public function authorize(): bool
     {
-        return true;
+        return $this->getFormInstance()->canSaveForm();
+    }
+
+    public function rules(): array
+    {
+        return $this->getFormInstance()->validateForm( $this );
     }
 
     /**
-     * Get the validation rules that apply to the request.
-     *
-     * @return array
+     * Resolve the same form, including its identifier, for authorization,
+     * validation and saving.
      */
-    public function rules()
+    public function getFormInstance(): SettingsPage
     {
-        $service = new CrudService;
-        $instance = Events::filter( 'ns.forms', [], $this->route( 'resource' ) );
+        if ( $this->formInstance === null ) {
+            $instance = Events::filter( 'ns.forms', [], $this->route( 'resource' ), $this->route( 'identifier' ) );
 
-        if ( ! $instance instanceof SettingsPage ) {
-            throw new Exception( sprintf(
-                '%s is not an instanceof "%s".',
-                $this->route( 'resource' ),
-                SettingsPage::class
-            ) );
+            abort_unless( $instance instanceof SettingsPage, 404 );
+
+            $this->formInstance = $instance;
         }
 
-        return $instance->validateForm( $this );
+        return $this->formInstance;
     }
 }

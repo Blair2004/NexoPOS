@@ -21,6 +21,16 @@ class UserProfileForm extends SettingsPage
 {
     const IDENTIFIER = 'ns.user-profile';
 
+    public function canReadForm(): bool
+    {
+        return ns()->allowedTo( 'manage.profile' );
+    }
+
+    public function canSaveForm(): bool
+    {
+        return ns()->allowedTo( 'manage.profile' );
+    }
+
     public function __construct()
     {
         $this->form = [

@@ -8,6 +8,16 @@ class POSAddressesForm extends SettingsPage
 {
     const IDENTIFIER = 'ns.pos-addresses';
 
+    public function canReadForm(): bool
+    {
+        return ns()->allowedTo( 'nexopos.pos.access' );
+    }
+
+    public function canSaveForm(): bool
+    {
+        return false;
+    }
+
     protected $form;
 
     public function __construct()

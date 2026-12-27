@@ -11,6 +11,20 @@ class ProcurementForm extends SettingsPage
 {
     const IDENTIFIER = 'ns.procurement';
 
+    public function canReadForm(): bool
+    {
+        if ( request()->route( 'identifier' ) ) {
+            return ns()->allowedTo( 'nexopos.update.procurements' );
+        }
+
+        return ns()->allowedTo( 'nexopos.create.procurements' );
+    }
+
+    public function canSaveForm(): bool
+    {
+        return false;
+    }
+
     public $form;
 
     public function __construct()

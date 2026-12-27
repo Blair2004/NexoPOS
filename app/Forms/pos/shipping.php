@@ -2,7 +2,7 @@
 
 use App\Classes\FormInput;
 use App\Classes\SettingForm;
-use App\Crud\CustomerCrud;
+use App\Services\CustomerService;
 use App\Services\Helper;
 
 return SettingForm::tab(
@@ -15,6 +15,6 @@ return SettingForm::tab(
             name: '_use_customer_shipping',
             description: __( 'Define whether the customer shipping information should be used.' ),
         ),
-        ...( new CustomerCrud )->getForm()[ 'tabs' ][ 'shipping' ][ 'fields' ],
+        ...app( CustomerService::class )->getAddressFields(),
     )
 );

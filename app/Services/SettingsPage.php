@@ -17,6 +17,20 @@ class SettingsPage
     protected string $view;
 
     /**
+     * Generic forms are privileged by default. Forms exposing a narrower
+     * operation can declare their own permissions.
+     */
+    public function canReadForm(): bool
+    {
+        return ns()->allowedTo( 'manage.options' );
+    }
+
+    public function canSaveForm(): bool
+    {
+        return ns()->allowedTo( 'manage.options' );
+    }
+
+    /**
      * Retrieves the form configuration, filtering tabs and fields based on their visibility.
      *
      * This method iterates over the tabs and fields in the form configuration. For each tab and field:
@@ -158,6 +172,40 @@ class SettingsPage
     }
 
     /**
+     * Only explicitly submitted fields declared by this form may be persisted.
+     * Unknown top-level keys and fields in hidden tabs are not option names.
+     */
+    private function getSubmittedOptionFields( Request $request ): array
+    {
+        $form = $this->getFormObject();
+        $submitted = $request->post();
+        $data = [];
+        $main = $form['main']['name'] ?? null;
+
+        if ( is_string( $main ) && array_key_exists( $main, $submitted ) ) {
+            $data[$main] = $submitted[$main];
+        }
+
+        foreach ( $form['tabs'] ?? [] as $tabKey => $tab ) {
+            $values = $submitted[$tabKey] ?? [];
+
+            if ( ! is_array( $values ) ) {
+                continue;
+            }
+
+            foreach ( $tab['fields'] ?? [] as $field ) {
+                $name = $field['name'] ?? null;
+
+                if ( is_string( $name ) && array_key_exists( $name, $values ) ) {
+                    $data[$name] = $values[$name];
+                }
+            }
+        }
+
+        return $data;
+    }
+
+    /**
      * Proceed to a saving using te provided
      * request along with the plain data
      *
@@ -168,9 +216,11 @@ class SettingsPage
         /**
          * @var Options
          */
+        ns()->restrict( 'manage.options' );
+
         $options = app()->make( Options::class );
         $data = [];
-        $inputs = Hook::filter( SettingsPage::method( 'saveForm' ), $this->getPlainData( $request ) );
+        $inputs = Hook::filter( SettingsPage::method( 'saveForm' ), $this->getSubmittedOptionFields( $request ) );
 
         foreach ( $inputs as $key => $value ) {
             if ( $value === null ) {
