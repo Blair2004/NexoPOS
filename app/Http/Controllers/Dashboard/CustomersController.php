@@ -384,11 +384,11 @@ class CustomersController extends DashboardController
             'submitUrl' => ns()->url( '/api/customers/' . $customer->id . '/crud/account-history' ),
             'description' => sprintf(
                 __( 'Displays the customer account history for %s' ),
-                $customer->name
+                $customer->first_name . ' ' . $customer->last_name
             ),
             'title' => sprintf(
                 __( 'Account History : %s' ),
-                $customer->name
+                $customer->first_name . ' ' . $customer->last_name
             ),
         ] );
     }

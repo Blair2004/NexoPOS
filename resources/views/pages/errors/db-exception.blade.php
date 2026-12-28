@@ -6,7 +6,7 @@
             <span class="rounded-full text-6xl w-24 h-24 flex items-center justify-center bg-white shadow text-red-500 mb-4">
                 <i class="las la-database"></i>
             </span>
-            <h1 class="text-white text-3xl mb-2 lg:text-5xl font-bold text-center">{!! $title ?? __( 'Not Allowed Action' ) !!}</h1>
+            <h1 class="text-white text-3xl mb-2 lg:text-5xl font-bold text-center">{{ $title ?? __( 'Not Allowed Action' ) }}</h1>
             <div class="my-2 shadow overflow-hidden rounded bg-white w-95vw md:w-3/4 lg:w-3/5">
                 <p class="md:w-auto w-95vw bg-gray-700 text-gray-100 lg:text-lg text-center p-4">{{ $message }}</p>
                 <div class="p-4 text-gray-600 text-center text-sm">
