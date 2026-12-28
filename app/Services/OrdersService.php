@@ -48,6 +48,8 @@ use App\Models\Role;
 use App\Models\Tax;
 use App\Models\TaxGroup;
 use App\Models\Unit;
+use Brick\Math\BigDecimal;
+use Brick\Math\Exception\MathException;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
@@ -1848,10 +1850,11 @@ class OrdersService
 
     public function refundOrder( Order $order, array $fields ): array
     {
-        return DB::transaction(
-            fn(): array => $this->persistOrderRefund( $order, $fields ),
-            attempts: 3
-        );
+        return DB::transaction( function () use ( $order, $fields ): array {
+            $lockedOrder = Order::query()->lockForUpdate()->findOrFail( $order->id );
+
+            return $this->persistOrderRefund( $lockedOrder, $fields );
+        }, attempts: 3 );
     }
 
     private function persistOrderRefund( Order $order, array $fields ): array
@@ -1869,8 +1872,9 @@ class OrdersService
          * Validate every product before starting the refund so we don't
          * end up with a partial refund if one of the products is invalid.
          */
+        $remainingQuantities = [];
         foreach ( $fields[ 'products' ] as $product ) {
-            $orderProduct = OrderProduct::find( $product[ 'id' ] );
+            $orderProduct = $order->products()->lockForUpdate()->find( $product[ 'id' ] );
 
             if ( ! $orderProduct instanceof OrderProduct ) {
                 throw new NotFoundException( sprintf(
@@ -1879,23 +1883,26 @@ class OrdersService
                 ) );
             }
 
-            $refundQuantity = floatval( $product[ 'quantity' ] );
+            $refundQuantity = $this->parseRefundQuantity( $product[ 'quantity' ] ?? null );
+            $remaining = $remainingQuantities[$orderProduct->id] ?? BigDecimal::of( $orderProduct->getRawOriginal( 'quantity' ) );
 
-            if ( $refundQuantity <= 0 ) {
+            if ( $refundQuantity->isLessThanOrEqualTo( 0 ) ) {
                 throw new NotAllowedException( sprintf(
                     __( 'The refund quantity for "%s" must be greater than zero.' ),
                     $orderProduct->name
                 ) );
             }
 
-            if ( $refundQuantity > $orderProduct->quantity ) {
+            if ( $refundQuantity->isGreaterThan( $remaining ) ) {
                 throw new NotAllowedException( sprintf(
                     __( 'The refund quantity (%s) for "%s" exceeds the remaining refundable quantity (%s).' ),
                     $refundQuantity,
                     $orderProduct->name,
-                    $orderProduct->quantity
+                    $remaining
                 ) );
             }
+
+            $remainingQuantities[$orderProduct->id] = $remaining->minus( $refundQuantity );
 
             $refundUnitPrice = floatval( $product[ 'unit_price' ] );
 
@@ -1921,7 +1928,7 @@ class OrdersService
         $orderRefund->author_id = Auth::id();
         $orderRefund->order_id = $order->id;
         $orderRefund->payment_method = $fields[ 'payment' ][ 'identifier' ];
-        $orderRefund->shipping = ( isset( $fields[ 'refund_shipping' ] ) && $fields[ 'refund_shipping' ] ? $order->shipping : 0 );
+        $orderRefund->shipping = ( ( $fields['refund_shipping'] ?? false ) === true ? $order->shipping : 0 );
         $orderRefund->total = 0;
         $orderRefund->save();
 
@@ -1930,7 +1937,7 @@ class OrdersService
         $results = [];
 
         foreach ( $fields[ 'products' ] as $product ) {
-            $results[] = $this->refundSingleProduct( $order, $orderRefund, OrderProduct::find( $product[ 'id' ] ), $product );
+            $results[] = $this->refundSingleProduct( $order, $orderRefund, $order->products()->findOrFail( $product[ 'id' ] ), $product );
         }
 
         /**
@@ -1942,6 +1949,7 @@ class OrdersService
         if ( isset( $fields[ 'refund_shipping' ] ) && $fields[ 'refund_shipping' ] === true ) {
             $shipping = $order->shipping;
             $order->shipping = 0;
+            $order->save();
         }
 
         $taxValue = collect( $results )->map( function ( $result ) {
@@ -1970,7 +1978,7 @@ class OrdersService
             $this->customerService->saveTransaction(
                 customer: $order->customer,
                 operation: CustomerAccountHistory::OPERATION_REFUND,
-                amount: $fields[ 'total' ],
+                amount: $orderRefund->total,
                 description: __( 'The current credit has been issued from a refund.' ),
                 details: [
                     'order_id' => $order->id,
@@ -1986,6 +1994,19 @@ class OrdersService
             'message' => __( 'The order has been successfully refunded.' ),
             'data' => compact( 'results', 'order', 'orderRefund' ),
         ];
+    }
+
+    private function parseRefundQuantity( mixed $quantity ): BigDecimal
+    {
+        if ( ! is_numeric( $quantity ) || ! is_finite( (float) $quantity ) ) {
+            throw new NotAllowedException( __( 'The refund quantity must be numeric.' ) );
+        }
+
+        try {
+            return BigDecimal::of( (string) $quantity )->toScale( 5 );
+        } catch ( MathException ) {
+            throw new NotAllowedException( __( 'The refund quantity has invalid precision.' ) );
+        }
     }
 
     /**
@@ -2013,8 +2034,16 @@ class OrdersService
          * proceeding a refund should reduce the quantity
          * available on the order for a specific product.
          */
+        $refundQuantity = $this->parseRefundQuantity( $details['quantity'] ?? null );
+        $remaining = BigDecimal::of( $orderProduct->getRawOriginal( 'quantity' ) );
+
+        if ( (int) $orderProduct->order_id !== (int) $order->id ||
+            $refundQuantity->isLessThanOrEqualTo( 0 ) || $refundQuantity->isGreaterThan( $remaining ) ) {
+            throw new NotAllowedException( __( 'The product or refund quantity is invalid for this order.' ) );
+        }
+
         $orderProduct->status = 'returned';
-        $orderProduct->quantity -= floatval( $details[ 'quantity' ] );
+        $orderProduct->quantity = (string) $remaining->minus( $refundQuantity );
 
         $this->computeOrderProduct( $orderProduct, $details );
 
