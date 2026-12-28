@@ -112,7 +112,6 @@ class UserCrud extends CrudService
         'email',
         'password',
         'active',
-        'role_id',
         'group_id',
         'first_name',
         'last_name',
@@ -517,6 +516,10 @@ class UserCrud extends CrudService
      */
     public function beforePost( $request )
     {
+        if ( isset( $request['roles'] ) ) {
+            $this->userService->authorizeRoleAssignment( $request['roles'] );
+        }
+
         return $request;
     }
 
@@ -529,11 +532,9 @@ class UserCrud extends CrudService
     public function afterPost( $request, User $entry )
     {
         if ( isset( $request[ 'roles'] ) ) {
-            $this->userService
-                ->setUserRole(
-                    $entry,
-                    $request[ 'roles' ]
-                );
+            if ( $this->userService->authorizeRoleAssignment( $request['roles'], $entry ) ) {
+                $this->userService->setUserRole( $entry, $request['roles'] );
+            }
 
             $this->userService->createAttribute( $entry );
 
@@ -572,6 +573,11 @@ class UserCrud extends CrudService
      */
     public function beforePut( $request, $entry )
     {
+        $this->userService->assertCanManageUser( $entry );
+        if ( isset( $request['roles'] ) ) {
+            $this->userService->authorizeRoleAssignment( $request['roles'], $entry );
+        }
+
         return $request;
     }
 
@@ -585,11 +591,9 @@ class UserCrud extends CrudService
     public function afterPut( $request, User $entry )
     {
         if ( isset( $request[ 'roles'] ) ) {
-            $this->userService
-                ->setUserRole(
-                    $entry,
-                    $request[ 'roles' ]
-                );
+            if ( $this->userService->authorizeRoleAssignment( $request['roles'], $entry ) ) {
+                $this->userService->setUserRole( $entry, $request['roles'] );
+            }
 
             $this->userService->createAttribute( $entry );
 

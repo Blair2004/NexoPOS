@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Classes\Cache;
 use App\Exceptions\NotAllowedException;
 use App\Exceptions\NotFoundException;
 use App\Mail\ActivateYourAccountMail;
@@ -182,6 +183,62 @@ class UsersService
         ];
     }
 
+    public function assertCanManageRoles( iterable $roles ): void
+    {
+        $actorRoles = Auth::user()->roles()->with( 'permissions' )->get();
+
+        if ( $actorRoles->contains( 'namespace', Role::ADMIN ) ) {
+            return;
+        }
+
+        $actorPermissions = $actorRoles->flatMap( fn( Role $role ) => $role->permissions->pluck( 'namespace' ) );
+        foreach ( $roles as $role ) {
+            if ( $role->namespace === Role::ADMIN || $role->permissions()->get()->pluck( 'namespace' )->diff( $actorPermissions )->isNotEmpty() ) {
+                throw new NotAllowedException( __( 'You cannot manage roles with permissions that you do not have.' ) );
+            }
+        }
+    }
+
+    public function assertCanGrantPermissions( iterable $permissions ): void
+    {
+        $actorRoles = Auth::user()->roles()->with( 'permissions' )->get();
+        if ( $actorRoles->contains( 'namespace', Role::ADMIN ) ) {
+            return;
+        }
+
+        $actorPermissions = $actorRoles->flatMap( fn( Role $role ) => $role->permissions->pluck( 'namespace' ) );
+        if ( collect( $permissions )->diff( $actorPermissions )->isNotEmpty() ) {
+            throw new NotAllowedException( __( 'You cannot grant permissions that you do not have.' ) );
+        }
+    }
+
+    public function assertCanManageUser( User $user ): void
+    {
+        $this->assertCanManageRoles( $user->roles()->get() );
+    }
+
+    public function authorizeRoleAssignment( mixed $requestedRoles, ?User $user = null ): bool
+    {
+        if ( ! is_array( $requestedRoles ) || collect( $requestedRoles )->contains( fn( $id ) => ! is_int( $id ) && ! ( is_string( $id ) && ctype_digit( $id ) ) ) ) {
+            throw new NotAllowedException( __( 'The provided roles are invalid.' ) );
+        }
+
+        $ids = collect( $requestedRoles )->map( fn( $id ) => (int) $id )->unique()->sort()->values();
+        $current = $user?->roles()->get()->pluck( 'id' )->map( fn( $id ) => (int) $id )->sort()->values() ?? collect();
+        if ( $ids->all() === $current->all() ) {
+            return false;
+        }
+
+        ns()->restrict( 'update.roles' );
+        $roles = Role::whereIn( 'id', $ids )->get();
+        if ( $roles->count() !== $ids->count() ) {
+            throw new NotAllowedException( __( 'One or more roles could not be found.' ) );
+        }
+        $this->assertCanManageRoles( $roles );
+
+        return true;
+    }
+
     /**
      * We'll define user role
      *
@@ -189,16 +246,20 @@ class UsersService
      */
     public function setUserRole( User $user, $roles )
     {
-        UserRoleRelation::where( 'user_id', $user->id )->delete();
+        DB::transaction( function () use ( $user, $roles ): void {
+            UserRoleRelation::where( 'user_id', $user->id )->delete();
 
-        $roles = collect( $roles )->unique()->toArray();
+            $roles = collect( $roles )->unique()->toArray();
 
-        foreach ( $roles as $roleId ) {
-            $relation = new UserRoleRelation;
-            $relation->user_id = $user->id;
-            $relation->role_id = $roleId;
-            $relation->save();
-        }
+            foreach ( $roles as $roleId ) {
+                $relation = new UserRoleRelation;
+                $relation->user_id = $user->id;
+                $relation->role_id = $roleId;
+                $relation->save();
+            }
+        } );
+        $user->unsetRelation( 'roles' );
+        Cache::forget( 'ns-all-permissions-' . $user->id );
     }
 
     /**

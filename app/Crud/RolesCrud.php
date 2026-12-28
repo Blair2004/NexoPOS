@@ -11,6 +11,7 @@ use Exception;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use TorMorten\Eventy\Facades\Events as Hook;
 
 class RolesCrud extends CrudService
@@ -81,7 +82,7 @@ class RolesCrud extends CrudService
     /**
      * Fields which will be filled during post/put
      */
-    public $fillable = [];
+    public $fillable = [ 'name', 'namespace', 'description', 'dashid', 'locked' ];
 
     protected $permissions = [
         'create' => 'create.roles',
@@ -210,6 +211,7 @@ class RolesCrud extends CrudService
      */
     public function filterPutInputs( $inputs, Role $entry )
     {
+        unset( $inputs['locked'] );
         /**
          * if the role is a locked role
          * we should forbid editing the namespace.
@@ -234,8 +236,10 @@ class RolesCrud extends CrudService
      * @param  Request $request
      * @return void
      */
-    public function beforePost( $request )
+    public function beforePost( $request, $entry = null, $filtered = [] )
     {
+        $this->validateRoleNamespace( $filtered['namespace'] );
+
         return $request;
     }
 
@@ -271,9 +275,21 @@ class RolesCrud extends CrudService
      * @param  object entry
      * @return void
      */
-    public function beforePut( $request, $entry )
+    public function beforePut( $request, $entry, $filtered = [] )
     {
+        app( UsersService::class )->assertCanManageRoles( [ $entry ] );
+        if ( isset( $filtered['namespace'] ) ) {
+            $this->validateRoleNamespace( $filtered['namespace'], $entry );
+        }
+
         return $request;
+    }
+
+    private function validateRoleNamespace( string $namespace, ?Role $entry = null ): void
+    {
+        if ( Role::where( 'namespace', $namespace )->when( $entry !== null, fn( $query ) => $query->where( 'id', '<>', $entry->id ) )->exists() ) {
+            throw ValidationException::withMessages( [ 'general.namespace' => __( 'The namespace has already been taken.' ) ] );
+        }
     }
 
     /**

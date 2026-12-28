@@ -8,6 +8,7 @@
 
 namespace App\Http\Controllers\Dashboard;
 
+use App\Classes\Cache;
 use App\Crud\RolesCrud;
 use App\Crud\UserCrud;
 use App\Exceptions\NotFoundException;
@@ -160,6 +161,14 @@ class UsersController extends DashboardController
 
         foreach ( $roles as $roleNamespace => $permissions ) {
             $role = Role::namespace( $roleNamespace );
+            if ( $role instanceof Role ) {
+                $this->usersService->assertCanManageRoles( [ $role ] );
+                $this->usersService->assertCanGrantPermissions( collect( $permissions )->filter()->keys() );
+            }
+        }
+
+        foreach ( $roles as $roleNamespace => $permissions ) {
+            $role = Role::namespace( $roleNamespace );
 
             if ( $role instanceof Role ) {
                 $removedPermissions = collect( $permissions )->filter( fn( $permission ) => ! $permission );
@@ -167,6 +176,7 @@ class UsersController extends DashboardController
 
                 $role->removePermissions( $removedPermissions->keys() );
                 $role->addPermissions( $grantedPermissions->keys() );
+                $role->users()->each( fn( User $user ) => Cache::forget( 'ns-all-permissions-' . $user->id ) );
             }
         }
 
@@ -220,6 +230,8 @@ class UsersController extends DashboardController
     public function cloneRole( Role $role )
     {
         ns()->restrict( [ 'create.roles' ] );
+
+        $this->usersService->assertCanManageRoles( [ $role ] );
 
         return $this->usersService->cloneRole( $role );
     }

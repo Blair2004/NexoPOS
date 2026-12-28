@@ -19,6 +19,7 @@
       <directory suffix="OptionSavingTest.php">./tests/Feature</directory>
       <directory suffix="TestOtherGetRoutes.php">./tests/Feature</directory>
       <directory suffix="ManageRoleTest.php">./tests/Feature</directory>
+      <directory suffix="UserRoleAssignmentAuthorizationTest.php">./tests/Feature</directory>
       <directory suffix="RefreshReportForPassDaysTest.php">./tests/Feature</directory>
       <directory suffix="RenderCrudFormTest.php">./tests/Feature</directory>
       <directory suffix="SaveSettingsTest.php">./tests/Feature</directory>
