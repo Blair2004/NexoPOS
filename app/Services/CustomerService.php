@@ -340,6 +340,22 @@ class CustomerService
 
     private function persistCustomerTransaction( Customer $customer, string $operation, float $amount, ?string $description, array $details ): array
     {
+        if ( ! is_finite( $amount ) || $amount < 0 ) {
+            throw new NotAllowedException( __( 'The transaction amount must be a finite, non-negative number.' ) );
+        }
+
+        if ( ! in_array( $operation, [
+            CustomerAccountHistory::OPERATION_ADD,
+            CustomerAccountHistory::OPERATION_DEDUCT,
+            CustomerAccountHistory::OPERATION_PAYMENT,
+            CustomerAccountHistory::OPERATION_REFUND,
+        ], true ) ) {
+            throw new NotAllowedException( __( 'The customer account operation is invalid.' ) );
+        }
+
+        // Serialize balance checks and wallet history updates for a customer.
+        $customer = Customer::query()->whereKey( $customer->id )->lockForUpdate()->firstOrFail();
+
         if ( in_array( $operation, [
             CustomerAccountHistory::OPERATION_DEDUCT,
             CustomerAccountHistory::OPERATION_PAYMENT,

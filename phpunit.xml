@@ -31,6 +31,7 @@
       <directory suffix="CreateCustomerGroupTest.php">./tests/Feature</directory>
       <directory suffix="CreateCustomerTest.php">./tests/Feature</directory>
       <directory suffix="CustomerCreditTest.php">./tests/Feature</directory>
+      <directory suffix="AccountPaymentIntegrityTest.php">./tests/Feature</directory>
       <directory suffix="CreateUnitGroupTest.php">./tests/Feature</directory>
       <directory suffix="CreateUnitTest.php">./tests/Feature</directory>
       <directory suffix="CreateCategoryTest.php">./tests/Feature</directory>

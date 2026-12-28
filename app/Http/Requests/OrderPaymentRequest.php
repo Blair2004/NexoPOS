@@ -25,7 +25,7 @@ class OrderPaymentRequest extends FormRequest
     {
         return [
             'identifier' => 'required',
-            'value' => 'required|numeric',
+            'value' => 'required|numeric|min:0',
         ];
     }
 }

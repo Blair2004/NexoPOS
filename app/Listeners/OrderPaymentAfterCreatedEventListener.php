@@ -5,6 +5,7 @@ namespace App\Listeners;
 use App\Events\OrderPaymentAfterCreatedEvent;
 use App\Jobs\StoreCustomerPaymentHistoryJob;
 use App\Jobs\TrackCashRegisterJob;
+use App\Models\OrderPayment;
 use App\Services\AccountingJournalService;
 
 class OrderPaymentAfterCreatedEventListener
@@ -20,6 +21,9 @@ class OrderPaymentAfterCreatedEventListener
             $event->orderPayment
         );
 
-        StoreCustomerPaymentHistoryJob::dispatch( $event->orderPayment );
+        if ( $event->orderPayment->identifier === OrderPayment::PAYMENT_ACCOUNT ) {
+            // Debit the wallet inside the order payment transaction, not later on a queue.
+            StoreCustomerPaymentHistoryJob::dispatchSync( $event->orderPayment );
+        }
     }
 }

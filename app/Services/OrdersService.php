@@ -927,15 +927,26 @@ class OrdersService
         ];
     }
 
+    private function validateOrderPaymentAmount( array $payment ): void
+    {
+        if ( ! is_numeric( $payment['value'] ?? null ) || ! is_finite( (float) $payment['value'] ) || (float) $payment['value'] < 0 ) {
+            throw new NotAllowedException( __( 'The payment amount must be a finite, non-negative number.' ) );
+        }
+    }
+
     /**
-     * Save an order payment (or update). deplete customer
-     * account if "account payment" is used.
-     *
-     * @param array $payment
+     * Build an order payment without allowing another order's payment to be reused.
      */
     private function __saveOrderSinglePayment( $payment, Order $order ): OrderPayment
     {
-        $orderPayment = isset( $payment[ 'id' ] ) ? OrderPayment::find( $payment[ 'id' ] ) : false;
+        $this->validateOrderPaymentAmount( $payment );
+        $orderPayment = isset( $payment[ 'id' ] ) && $order->exists
+            ? $order->payments()->find( $payment[ 'id' ] )
+            : null;
+
+        if ( isset( $payment[ 'id' ] ) && ! $orderPayment instanceof OrderPayment ) {
+            throw new NotAllowedException( __( 'The payment does not belong to this order.' ) );
+        }
 
         if ( ! $orderPayment instanceof OrderPayment ) {
             $orderPayment = new OrderPayment;
@@ -974,6 +985,10 @@ class OrdersService
                 ->filter( fn( $payment ) => $payment !== false )
                 ->toArray();
 
+            if ( count( $paymentIds ) !== count( array_unique( $paymentIds ) ) ) {
+                throw new NotAllowedException( __( 'The same payment cannot be submitted more than once.' ) );
+            }
+
             $order->payments->each( function ( $payment ) use ( $paymentIds ) {
                 if ( ! in_array( $payment->id, $paymentIds ) ) {
                     throw new NotAllowedException( __( 'Unable to proceed as one of the previous submitted payment is missing from the order.' ) );
@@ -1007,15 +1022,36 @@ class OrdersService
             ->map( fn( $paymentType ) => $paymentType->identifier )
             ->toArray();
 
+        $newAccountPayments = 0;
+
         if ( ! empty( $fields[ 'payments' ] ) ) {
             foreach ( $fields[ 'payments' ] as $payment ) {
+                $this->validateOrderPaymentAmount( $payment );
+
                 if ( in_array( $payment['identifier'], $allowedPaymentsGateways ) ) {
                     /**
                      * check if the customer account balance is enough for the account-payment
                      * when that payment is provided
                      */
-                    if ( $payment[ 'identifier' ] === 'account-payment' && $customer->account_amount < floatval( $payment[ 'value' ] ) ) {
-                        throw new NotAllowedException( __( 'The customer account funds aren\'t enough to process the payment.' ) );
+                    $existingPayment = isset( $payment['id'] ) && $order instanceof Order
+                        ? $order->payments->firstWhere( 'id', $payment['id'] )
+                        : null;
+
+                    if ( $existingPayment instanceof OrderPayment && (
+                        $existingPayment->identifier === OrderPayment::PAYMENT_ACCOUNT || $payment['identifier'] === OrderPayment::PAYMENT_ACCOUNT
+                    ) ) {
+                        if ( $existingPayment->identifier !== $payment['identifier']
+                            || (float) $existingPayment->value !== (float) $payment['value']
+                            || (int) $order->customer_id !== (int) $customer->id ) {
+                            throw new NotAllowedException( __( 'An existing account payment cannot be changed.' ) );
+                        }
+                    } elseif ( $payment['identifier'] === OrderPayment::PAYMENT_ACCOUNT ) {
+                        $newAccountPayments = $this->currencyService->define( $newAccountPayments )
+                            ->additionateBy( $payment['value'] )->toFloat();
+
+                        if ( $customer->account_amount < $newAccountPayments ) {
+                            throw new NotAllowedException( __( 'The customer account funds aren\'t enough to process the payment.' ) );
+                        }
                     }
 
                     $totalPayments = $this->currencyService->define( $totalPayments )
