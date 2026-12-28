@@ -57,8 +57,8 @@ class CustomerRewardCrud extends CrudService
      */
     protected $permissions = [
         'create' => false,
-        'read' => true,
-        'update' => true,
+        'read' => 'nexopos.read.customers',
+        'update' => 'nexopos.update.rewards',
         'delete' => false,
     ];
 
@@ -253,6 +253,8 @@ class CustomerRewardCrud extends CrudService
      */
     public function beforePut( $request, $entry )
     {
+        $this->allowedTo( 'update' );
+
         return $request;
     }
 
@@ -327,18 +329,8 @@ class CustomerRewardCrud extends CrudService
             identifier: 'edit',
             label: __( 'Edit' ),
             type: 'GOTO',
-            url: ns()->url( '/dashboard/' . $this->getSlug() . '/edit/' . $entry->id )
-        );
-
-        // Snippet 2
-        $entry->action(
-            identifier: 'delete',
-            label: __( 'Delete' ),
-            type: 'DELETE',
-            url: ns()->url( '/api/crud/ns.customers-rewards/' . $entry->id ),
-            confirm: [
-                'message' => __( 'Would you like to delete this ?' ),
-            ]
+            url: ns()->url( '/dashboard/' . $this->getSlug() . '/edit/' . $entry->id ),
+            permissions: [ $this->permissions['update'] ],
         );
 
         return $entry;
