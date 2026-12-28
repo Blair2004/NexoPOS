@@ -402,50 +402,69 @@ class CrudController extends DashboardController
          */
         CrudBeforeExportEvent::dispatch( $sheet, $totalColumns, $rowIndex, $sheetColumns, $entries );
 
-        /**
-         * let's define what will be the output name
-         * of the exported file.
-         */
-        if ( ! is_dir( storage_path( 'app/public/exports' ) ) ) {
-            mkdir( storage_path( 'app/public/exports' ) );
-        }
+        $disk = Storage::disk( 'local' );
+        $disk->makeDirectory( 'private/crud-exports' );
 
+        // The friendly name is only used in Content-Disposition, never as a storage path.
+        $hash = Str::random( 40 );
         $dateFormat = Str::slug( ns()->date->toDateTimeString() );
-        $relativePath = 'exports/' . Str::slug( $resource->getLabels()[ 'list_title' ] ) . '-' . $dateFormat . '.csv';
-        $fileName = storage_path( 'app/public/' . $relativePath );
+        $downloadName = Str::slug( $resource->getLabels()[ 'list_title' ] ) . '-' . $dateFormat . '.csv';
+        $relativePath = 'private/crud-exports/' . $hash . '.csv';
 
-        /**
-         * We'll prepare the writer
-         * and output the file.
-         */
         $writer = new Csv( $spreadsheet );
-        $writer->save( $fileName );
+        $writer->save( $disk->path( $relativePath ) );
 
-        /**
-         * We'll hide the asset URL behind random letters
-         */
-        $hash = Str::random( 20 );
+        if ( ! Cache::put( 'crud-export:' . $hash, [
+            'owner' => (string) $request->user()->getAuthIdentifier(),
+            'resource' => $identifier,
+            'filename' => $downloadName,
+            'permissions' => $this->exportPermissionsFingerprint( $request ),
+        ], now()->addMinutes( 5 ) ) ) {
+            $disk->delete( $relativePath );
 
-        Cache::put( $hash, $relativePath, now()->addMinutes( 5 ) );
+            throw new Exception( __( 'Unable to generate the download link.' ) );
+        }
 
         return [
             'url' => route( 'ns.dashboard.crud-download', compact( 'hash' ) ),
         ];
     }
 
-    public function downloadSavedFile( $hash )
+    public function downloadSavedFile( string $hash, Request $request )
     {
-        $relativePath = Cache::pull( $hash );
+        abort_unless( preg_match( '/^[A-Za-z0-9]{40}$/D', $hash ) === 1, 404 );
 
-        if ( $relativePath === null ) {
-            throw new NotAllowedException( __( 'This link has expired.' ) );
-        }
+        $key = 'crud-export:' . $hash;
+        $export = Cache::get( $key );
 
-        if ( Storage::disk( 'public' )->exists( $relativePath ) ) {
-            return Storage::disk( 'public' )->download( $relativePath );
-        }
+        // Do not consume the link on a denied request. Only its creator may use it.
+        abort_unless( is_array( $export ) && $export[ 'owner' ] === (string) $request->user()->getAuthIdentifier(), 404 );
 
-        throw new NotFoundException( __( 'The requested file cannot be downloaded or has already been downloaded.' ) );
+        $resource = ( new CrudService )->getCrudInstance( $export[ 'resource' ] );
+        $resource->allowedTo( 'read' );
+        // A role or permission change may have narrowed the data visible to this user.
+        abort_unless( $export[ 'permissions' ] === $this->exportPermissionsFingerprint( $request ), 403 );
+
+        $disk = Storage::disk( 'local' );
+        $relativePath = 'private/crud-exports/' . $hash . '.csv';
+
+        abort_unless( $disk->exists( $relativePath ) && Cache::forget( $key ), 404 );
+
+        return response()->download( $disk->path( $relativePath ), $export[ 'filename' ], [
+            'Content-Type' => 'text/csv',
+            'Cache-Control' => 'private, no-store',
+        ] )->deleteFileAfterSend( true );
+    }
+
+    private function exportPermissionsFingerprint( Request $request ): string
+    {
+        $roles = $request->user()->roles()->with( 'permissions' )->get()
+            ->sortBy( 'id' )
+            ->mapWithKeys( fn( $role ) => [
+                $role->id => $role->permissions->pluck( 'namespace' )->sort()->values()->all(),
+            ] )->all();
+
+        return hash( 'sha256', json_encode( $roles, JSON_THROW_ON_ERROR ) );
     }
 
     public function getResource( string $identifier, Request $request )
